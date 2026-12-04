@@ -208,6 +208,8 @@ async function handleApi(req, env, ctx) {
         if (await markPaid(env, c.id, session)) ctx.waitUntil(fulfil(env, c.id));
       }
     }
+    // A paid case with no letter yet (e.g. an earlier attempt failed): start writing when the customer looks.
+    if (c.status === "paid") ctx.waitUntil(fulfil(env, c.id));
     return json(publicCase(await s.getCase(c.id)));
   }
 
