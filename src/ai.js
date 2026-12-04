@@ -3,39 +3,37 @@ import { RULES } from "./rules.js";
 
 const API = "https://api.anthropic.com/v1/messages";
 
-async function callClaude(env, { system, content, maxTokens = 2000 }) {
+async function post(env, body) {
   const res = await fetch(env.ANTHROPIC_BASE_URL || API, {
     method: "POST",
-    headers: {
-      "x-api-key": env.ANTHROPIC_API_KEY,
-      "anthropic-version": "2023-06-01",
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      model: env.MODEL || "claude-sonnet-5-5",
-      max_tokens: maxTokens,
-      system,
-      messages: [{ role: "user", content }],
-    }),
+    headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: env.MODEL || "claude-sonnet-5-5", ...body }),
   });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Claude API ${res.status}: ${text.slice(0, 300)}`);
-  }
-  const data = await res.json();
-  const text = (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
-  return { text, usage: data.usage || {}, stop: data.stop_reason };
+  if (!res.ok) throw new Error(`Claude API ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  return res.json();
 }
 
-// Call Claude and parse JSON; if the output is cut off or malformed, retry once with a firmer instruction.
-async function callClaudeJson(env, opts) {
+async function callClaude(env, { system, content, maxTokens = 2000 }) {
+  const data = await post(env, { max_tokens: maxTokens, system, messages: [{ role: "user", content }] });
+  const text = (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+  return { text, usage: data.usage || {} };
+}
+
+// Structured output: the model must answer by calling a "submit" tool, so the API hands us
+// already-parsed JSON. No hand parsing, no broken quotes. Retries once if the call is cut off.
+export async function callClaudeJson(env, { system, content, maxTokens = 2000 }) {
   let last;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const content = attempt === 0 ? opts.content
-      : [...opts.content, { type: "text", text: "IMPORTANT: reply with ONE valid JSON object only, no other text, and keep every string short." }];
-    const { text, usage, stop } = await callClaude(env, { ...opts, content, maxTokens: (opts.maxTokens || 2000) * (attempt + 1) });
-    try { return { result: extractJson(text), usage }; }
-    catch (e) { last = new Error(`Bad JSON from model (stop_reason=${stop}): ${text.slice(0, 120)}`); }
+    const data = await post(env, {
+      max_tokens: maxTokens * (attempt + 1),
+      system: system + "\n\nSubmit your answer by calling the submit tool with the JSON object described above as its input.",
+      messages: [{ role: "user", content }],
+      tools: [{ name: "submit", description: "Submit the final answer as a JSON object.", input_schema: { type: "object", additionalProperties: true } }],
+      tool_choice: { type: "tool", name: "submit" },
+    });
+    const call = (data.content || []).find((b) => b.type === "tool_use" && b.name === "submit");
+    if (call && call.input && Object.keys(call.input).length && data.stop_reason !== "max_tokens") return { result: call.input, usage: data.usage || {} };
+    last = new Error(`No usable answer from model (stop_reason=${data.stop_reason})`);
   }
   throw last;
 }

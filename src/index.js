@@ -1,5 +1,5 @@
 // TicketRebel: an AI-run UK parking appeal service on Cloudflare Workers.
-import { analyseTicket, writeLetter, critiqueLetter, readReply, ceoDigest, extractJson } from "./ai.js";
+import { analyseTicket, writeLetter, critiqueLetter, readReply, ceoDigest, callClaudeJson } from "./ai.js";
 import { createCheckout, getSession, recentPaidSessions, tierPrice } from "./stripe.js";
 import { sendEmail } from "./email.js";
 import { RULES } from "./rules.js";
@@ -284,15 +284,11 @@ Reply to the customer email below. Be warm and brief (under 150 words), sign off
 Never promise refunds yourself: if a refund is requested, say the request has been passed to the founder for a decision
 within 24 hours. Never reveal other customers' data. If the email is spam, a sales pitch or abusive, set "reply" to null.
 Output ONLY JSON: {"reply": string|null, "category": "question"|"refund_request"|"complaint"|"case_help"|"spam"|"other", "needs_founder": true|false, "note_for_founder": "one line"}`;
-  const res = await fetch(env.ANTHROPIC_BASE_URL || "https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: env.MODEL || "claude-sonnet-5-5", max_tokens: 1200, system,
-      messages: [{ role: "user", content: `Case info (if any): ${JSON.stringify(caseInfo)}\n\nRaw email from ${from}, subject "${subject}":\n${raw}` }] }),
-  });
-  if (!res.ok) { await s.log("system", "support", "error_support", c?.id, `Claude ${res.status}`); return; }
-  const data = await res.json();
-  const out = extractJson((data.content || []).map((b) => b.text || "").join(""));
+  let out;
+  try {
+    out = (await callClaudeJson(env, { system, maxTokens: 1200,
+      content: [{ type: "text", text: `Case info (if any): ${JSON.stringify(caseInfo)}\n\nRaw email from ${from}, subject "${subject}":\n${raw}` }] })).result;
+  } catch (e) { await s.log("system", "support", "error_support", c?.id, e.message); return; }
   await s.log("ai", "support", `email_${out.category}`, c?.id, out.note_for_founder);
   if (out.reply) {
     await sendEmail(env, { to: from, subject: subject.toLowerCase().startsWith("re:") ? subject : `Re: ${subject}`, text: out.reply, replyTo: env.SUPPORT_EMAIL });
