@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TicketRebel – Appeal your parking ticket in 5 minutes</title>
+<meta name="description" content="Got a UK parking ticket? Upload a photo and our AI tells you for free whether it's worth fighting, then writes your appeal. Not legal advice. Not connected to any parking company or council.">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="logo" href="/">Ticket<span>Rebel</span></a>
+  <nav><a href="#check">Free check</a><a href="#how">How it works</a><a href="#faq">FAQ</a></nav>
+</div></header>
+
+<main class="wrap">
+<section class="hero">
+  <div class="stamp">Don't just pay it</div>
+  <h1>Got a parking ticket? <em>Fight it</em> in five minutes.</h1>
+  <p class="lead">Snap a photo of your ticket. Our AI tells you <b>for free</b> whether it's worth appealing, then writes the appeal for you. If it isn't worth fighting, we'll say so.</p>
+  <a class="btn" href="#check">Check my ticket free →</a>
+</section>
+
+<section class="stats">
+  <div class="stat"><b>40%</b>of private parking charges that went through the POPLA appeal process were cancelled.<br><small>POPLA Annual Report 2024</small></div>
+  <div class="stat"><b>48.9%</b>of London parking and traffic appeals heard by an adjudicator were won by the driver.<br><small>London Tribunals, 2025/26</small></div>
+  <div class="stat"><b>16.9m</b>private parking tickets issued in a single year, a record.<br><small>RAC analysis of DVLA data, 2025/26</small></div>
+</section>
+
+<section id="how" class="card">
+  <h2>How it works</h2>
+  <div class="steps">
+    <div><b>1. Upload</b><br>A photo of your ticket or letter, plus a few quick questions about what happened.</div>
+    <div><b>2. Free check</b><br>Our AI reads it, finds your deadline, and rates your grounds: strong, possible or weak.</div>
+    <div><b>3. Your appeal</b><br>From £6.99 we write your letter, and a second AI checks it so nothing goes in that we can't back up. You send it yourself.</div>
+  </div>
+</section>
+
+<section id="check" class="card">
+  <h2>Free ticket check</h2>
+  <form id="checkForm">
+    <label for="photos">Photo of your ticket or letter (up to 3: front, back, any letters)</label>
+    <input id="photos" type="file" accept="image/*" multiple required>
+    <label for="country">Where did it happen?</label>
+    <select id="country">
+      <option>England</option><option>Wales</option><option>Scotland</option><option>Northern Ireland</option>
+    </select>
+    <label>Tick anything that's true</label>
+    <div class="checks">
+      <label><input type="checkbox" name="facts" value="I paid for parking or had a valid permit"> I paid for parking or had a valid permit</label>
+      <label><input type="checkbox" name="facts" value="The signs were unclear, hidden or missing"> The signs were unclear, hidden or missing</label>
+      <label><input type="checkbox" name="facts" value="The payment machine or app wasn't working"> The payment machine or app wasn't working</label>
+      <label><input type="checkbox" name="facts" value="I overstayed by only a few minutes"> I overstayed by only a few minutes</label>
+      <label><input type="checkbox" name="facts" value="I may have mistyped my registration"> I may have mistyped my registration</label>
+      <label><input type="checkbox" name="facts" value="There was a breakdown, accident or medical emergency"> There was a breakdown, accident or medical emergency</label>
+      <label><input type="checkbox" name="facts" value="I was a customer of the shop or site"> I was a customer of the shop or site</label>
+      <label><input type="checkbox" name="facts" value="The ticket arrived by post weeks later"> The ticket arrived by post weeks later</label>
+      <label><input type="checkbox" name="facts" value="I am the registered keeper and don't want to say who was driving"> I'm the registered keeper and don't want to say who was driving</label>
+    </div>
+    <label for="story">What happened? (optional, but it helps)</label>
+    <textarea id="story" maxlength="2000" placeholder="e.g. I parked at the retail park for 2 hours, the sign said 3 hours free..."></textarea>
+    <p class="muted">Only tell us things that are true. We won't invent anything, and nor should you.</p>
+    <button id="checkBtn" type="submit">Check my ticket free</button>
+    <p id="checkError" class="error hidden"></p>
+  </form>
+
+  <div id="result" class="hidden">
+    <p><span id="overall" class="badge"></span></p>
+    <p id="summary"></p>
+    <h3>Grounds we found</h3>
+    <ul id="grounds" class="grounds"></ul>
+    <p><b>Next deadline:</b> <span id="deadline"></span></p>
+    <p><b>How the appeal works:</b> <span id="route"></span></p>
+    <div id="payInstead" class="hidden"><p class="error">Honestly? This one looks hard to win. Paying the discounted amount may be cheaper than fighting. You can still buy a letter if you want to try.</p></div>
+    <div id="questionsBox" class="hidden">
+      <h3>Make it stronger</h3>
+      <ul id="questions"></ul>
+      <textarea id="extra" maxlength="3000" placeholder="Answer the questions here (optional)"></textarea>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" id="consent"> I understand TicketRebel writes my appeal but isn't legal advice, isn't connected to any parking company or council, and that I'll send the appeal myself. Please start immediately: once my letter is delivered, the 14-day cancellation right no longer applies.</label>
+    </div>
+    <div class="tiers">
+      <div class="tier"><div class="price">£6.99</div><b>Appeal letter</b><p>Your first-stage appeal, written and double-checked, with exactly where to send it.</p><button class="alt" data-tier="letter">Get my letter</button></div>
+      <div class="tier best"><div class="price">£19</div><b>Full Fight</b><p>Your letter, plus deadline reminders and your second-stage appeal (POPLA, IAS or tribunal) if they say no.</p><button data-tier="full">Fight it all the way</button></div>
+    </div>
+    <p id="buyError" class="error hidden"></p>
+  </div>
+</section>
+
+<section id="faq" class="card faq">
+  <h2>Straight answers</h2>
+  <dl>
+    <dt>Are you the official appeals site?</dt><dd>No. We're an independent service that writes your appeal. The parking company, council, POPLA and the tribunals are free to appeal to directly, and you can always write your own.</dd>
+    <dt>Is this legal advice?</dt><dd>No. TicketRebel provides appeal-writing help. For court papers or anything criminal, talk to Citizens Advice or a solicitor.</dd>
+    <dt>Is it really run by AI?</dt><dd>Yes. AI agents read tickets, write and check letters, answer emails and run the business day to day. One human approves the decisions an AI shouldn't make alone. The counter below is live.</dd>
+    <dt>Will you guarantee I win?</dt><dd>No one honestly can. We tell you upfront how strong your case looks, and we tell you when it's not worth fighting.</dd>
+    <dt>What happens to my photos?</dt><dd>We read them once and don't keep them. We keep the details of your case for 90 days so we can help with the next stage, then delete them. See our <a href="/privacy.html">privacy notice</a>.</dd>
+  </dl>
+</section>
+</main>
+
+<footer><div class="wrap">
+  <div class="counter" id="counter">Run by AI</div>
+  <p>TicketRebel provides appeal-writing help, not legal advice. We are not affiliated with any parking operator, council, POPLA, IAS or tribunal. <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a> · support@ticketrebel.co.uk</p>
+</div></footer>
+<script src="/app.js"></script>
+</body>
+</html>

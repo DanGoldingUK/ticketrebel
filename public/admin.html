@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Founder dashboard – TicketRebel</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="logo" href="/">Ticket<span>Rebel</span></a><nav><b>Founder dashboard</b></nav></div></header>
+<main class="wrap">
+  <div class="card" id="login">
+    <label for="tok">Admin token</label>
+    <input id="tok" type="password">
+    <p><button id="go">Open dashboard</button></p>
+  </div>
+  <div id="dash" class="hidden">
+    <div class="stats" id="kpis"></div>
+    <div class="card">
+      <h2>Log a human action</h2>
+      <p class="muted">Every time you do something for the business, log it here so the AI vs human counter stays honest.</p>
+      <input id="humanAction" type="text" placeholder="e.g. Approved refund for case abc123">
+      <p><button id="logBtn">Log it</button> <button class="alt" id="dailyBtn">Run the daily agents now</button></p>
+    </div>
+    <div class="card"><h2>Recent actions</h2><table class="log"><thead><tr><th>When</th><th>Who</th><th>Agent</th><th>Action</th><th>Case</th><th>Detail</th></tr></thead><tbody id="log"></tbody></table></div>
+  </div>
+</main>
+<script src="/app.js"></script>
+<script>
+let token = "";
+try { token = localStorage.getItem("trAdmin") || ""; } catch {}
+const call = async (path, body) => {
+  const res = await fetch(path, { method: body ? "POST" : "GET", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.status);
+  return res.json();
+};
+async function show() {
+  const d = await call("/api/admin/stats");
+  document.getElementById("login").classList.add("hidden");
+  document.getElementById("dash").classList.remove("hidden");
+  const a = d.all_time, h = d.last_24h;
+  const ai = a.actions_by_actor.ai || 0, hu = a.actions_by_actor.human || 0;
+  const k = [
+    ["AI share of actions", ai + hu ? (100 * ai / (ai + hu)).toFixed(1) + "%" : "–", `${ai} AI · ${hu} human`],
+    ["Revenue", "£" + (a.revenue_pence / 100).toFixed(2), `£${(h.revenue_pence / 100).toFixed(2)} in last 24h`],
+    ["Paid cases", a.paid, `${a.paid_letter} letters · ${a.paid_full} Full Fight`],
+    ["Free checks", a.checks, `${h.checks} in last 24h`],
+    ["Critic fixes", a.critic_fixes, "letters corrected before sending"],
+    ["Errors", a.errors, `${h.errors} in last 24h`],
+  ];
+  document.getElementById("kpis").innerHTML = k.map(([t, v, s]) => `<div class="stat"><small>${esc(t)}</small><b>${esc(String(v))}</b><small>${esc(s)}</small></div>`).join("");
+  document.getElementById("log").innerHTML = d.recent.map((r) => `<tr><td>${new Date(r.ts).toLocaleString("en-GB")}</td><td>${esc(r.actor)}</td><td>${esc(r.agent)}</td><td>${esc(r.action)}</td><td>${esc(r.case_id || "")}</td><td>${esc(r.detail || "")}</td></tr>`).join("");
+}
+document.getElementById("go").onclick = async () => {
+  token = document.getElementById("tok").value.trim();
+  try { localStorage.setItem("trAdmin", token); } catch {}
+  show().catch((e) => alert("Login failed: " + e.message));
+};
+document.getElementById("logBtn").onclick = async () => {
+  const v = document.getElementById("humanAction").value.trim(); if (!v) return;
+  await call("/api/admin/human", { action: v }); document.getElementById("humanAction").value = ""; show();
+};
+document.getElementById("dailyBtn").onclick = async () => { await call("/api/admin/run-daily", {}); setTimeout(show, 4000); };
+if (token) show().catch(() => {});
+</script>
+</body>
+</html>

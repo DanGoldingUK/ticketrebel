@@ -1,0 +1,18 @@
+{
+  "name": "ticketrebel",
+  "version": "1.0.0",
+  "description": "AI-run UK parking appeal service",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "check": "wrangler deploy --dry-run --outdir dist"
+  },
+  "devDependencies": {
+    "wrangler": "^4.171.0"
+  },
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "aws4fetch": "^1.0.20"
+  }
+}

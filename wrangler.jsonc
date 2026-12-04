@@ -1,0 +1,36 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ticketrebel",
+  "main": "src/index.js",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "STORE", "class_name": "Store" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Store"] }],
+  "triggers": {
+    // every 30 min: confirm missed payments and retry stuck letters; 08:00 UTC: reminders, privacy purge, CEO digest
+    "crons": ["*/30 * * * *", "0 8 * * *"]
+  },
+  "routes": [
+    { "pattern": "ticketrebel.co.uk", "custom_domain": true },
+    { "pattern": "www.ticketrebel.co.uk", "custom_domain": true }
+  ],
+  "vars": {
+    "SITE_URL": "https://ticketrebel.co.uk",
+    "FROM_EMAIL": "TicketRebel <cases@ticketrebel.co.uk>",
+    "SUPPORT_EMAIL": "support@ticketrebel.co.uk",
+    "MODEL": "claude-sonnet-5-5",
+    "PRICE_LETTER_PENCE": "699",
+    "PRICE_FULL_PENCE": "1900",
+    "DAILY_CHECK_CAP": "300",
+    "PER_IP_DAILY": "8"
+  },
+  "observability": { "enabled": true }
+  // Secrets (set in the Cloudflare dashboard, never in this file):
+  // ANTHROPIC_API_KEY, STRIPE_SECRET_KEY, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, ADMIN_TOKEN, ADMIN_EMAIL
+}

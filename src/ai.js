@@ -1,0 +1,129 @@
+// The AI agents. Each agent is a Claude call with a narrow job and a strict output format.
+import { RULES } from "./rules.js";
+
+const API = "https://api.anthropic.com/v1/messages";
+
+async function callClaude(env, { system, content, maxTokens = 2000 }) {
+  const res = await fetch(env.ANTHROPIC_BASE_URL || API, {
+    method: "POST",
+    headers: {
+      "x-api-key": env.ANTHROPIC_API_KEY,
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      model: env.MODEL || "claude-sonnet-5-5",
+      max_tokens: maxTokens,
+      system,
+      messages: [{ role: "user", content }],
+    }),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Claude API ${res.status}: ${text.slice(0, 300)}`);
+  }
+  const data = await res.json();
+  const text = (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+  return { text, usage: data.usage || {} };
+}
+
+export function extractJson(text) {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start === -1 || end <= start) throw new Error("No JSON in model output");
+  return JSON.parse(text.slice(start, end + 1));
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+// ---------- Agent 1+2: Intake + Case analyst (one vision call) ----------
+export async function analyseTicket(env, { images, answers }) {
+  const system = `You are the Intake and Case Analyst agents of TicketRebel, a UK service that helps drivers write
+parking appeals. You are not a lawyer and never give legal advice. Today is ${today()}.
+${RULES}
+Read the ticket image(s) and the customer's answers. Output ONLY a JSON object, no prose, with this shape:
+{
+ "readable": true|false,
+ "ticket": {
+   "kind": "private_charge" | "council_pcn" | "out_of_scope" | "unknown",
+   "notice_type": "e.g. Notice to Driver (windscreen), Notice to Keeper (postal), Council PCN (windscreen), Council PCN (postal/camera), Notice to Owner, Debt collector letter, Other",
+   "issuer": string|null, "trade_association": "BPA"|"IPC"|null, "reference": string|null,
+   "registration": string|null, "contravention_date": "YYYY-MM-DD"|null, "issue_date": "YYYY-MM-DD"|null,
+   "contravention": string|null, "location": string|null,
+   "amount_gbp": number|null, "discount_amount_gbp": number|null, "discount_until": "YYYY-MM-DD"|null
+ },
+ "deadline": {"date": "YYYY-MM-DD"|null, "what": "short description of the next deadline", "confidence": "stated_on_ticket"|"estimated"|"unknown"},
+ "grounds": [ {"title": "short", "strength": "strong"|"possible"|"weak", "why": "one or two plain sentences", "needs": "fact or evidence still needed, or null"} ],
+ "overall": "strong"|"possible"|"weak"|"out_of_scope",
+ "summary": "2-3 plain-English sentences for the customer: what this ticket is and our honest view",
+ "route": "plain steps for where/how the appeal is submitted (operator/council first, then POPLA/IAS or tribunal)",
+ "questions": ["up to 3 short questions whose answers would strengthen the appeal"],
+ "pay_instead": true|false
+}
+Rules: only rely on what is visible or what the customer said. If the image is not a parking ticket or unreadable,
+set readable=false and overall="out_of_scope" or "weak" with a helpful summary. Be honest: if weak, say paying the
+discount may be cheaper (pay_instead=true). Scotland/Northern Ireland: say we give general guidance only.`;
+
+  const content = [];
+  for (const img of images) {
+    content.push({ type: "image", source: { type: "base64", media_type: img.mediaType || "image/jpeg", data: img.data } });
+  }
+  content.push({ type: "text", text: `Customer answers (as provided, unverified):\n${JSON.stringify(answers, null, 2)}` });
+  const { text, usage } = await callClaude(env, { system, content, maxTokens: 2500 });
+  return { result: extractJson(text), usage };
+}
+
+// ---------- Agent 3: Writer ----------
+export async function writeLetter(env, { ticket, analysis, answers, stage = 1, reply = null }) {
+  const stageText = stage === 1
+    ? "Write the FIRST-STAGE appeal: to the private operator, or an informal challenge / formal representations to the council, whichever fits the notice."
+    : "Write the SECOND-STAGE appeal: to POPLA or IAS for a private charge, or the tribunal (London Tribunals / Traffic Penalty Tribunal) or formal representations for a council PCN, responding point by point to the rejection below.";
+  const system = `You are the Writer agent of TicketRebel. You draft UK parking appeal letters for the customer to send
+themselves. You are not a lawyer. Today is ${today()}.
+${RULES}
+${stageText}
+Output ONLY JSON: {"letter": "the full letter text, plain text, with [square-bracket placeholders] ONLY for the customer's name/address/signature",
+"send_to": "who to send it to and how, plain English", "checklist": ["evidence to attach", "..."], "deadline_note": "one sentence"}
+The letter must: quote the notice reference and registration if known; number its points; use only confirmed facts;
+for private charges, write as "the registered keeper" and do not identify the driver unless the customer said they
+want to; be firm, polite and under 450 words; end by requesting cancellation (and, for private charges, that if
+rejected they provide the POPLA/IAS code).`;
+  const content = [{ type: "text", text: JSON.stringify({ ticket, analysis, customer_answers: answers, operator_reply: reply }, null, 2) }];
+  const { text, usage } = await callClaude(env, { system, content, maxTokens: 2500 });
+  return { result: extractJson(text), usage };
+}
+
+// ---------- Agent 4: Critic ----------
+export async function critiqueLetter(env, { letter, ticket, analysis, answers }) {
+  const system = `You are the Critic agent of TicketRebel. Your only job is to stop bad letters going out.
+${RULES}
+Check the draft letter against the ticket data and the customer's answers. Flag: any fact not supported by the
+ticket or the answers (invented times, payments, emergencies, evidence, driver identity); legal claims that
+contradict the rules above or are stated with false certainty; claims of being a lawyer; mixing up the private and
+council systems; threats or rudeness; anything over 450 words.
+Output ONLY JSON: {"ok": true|false, "issues": ["..."], "revised_letter": "a corrected full letter if ok is false, else null"}`;
+  const content = [{ type: "text", text: JSON.stringify({ ticket, analysis, customer_answers: answers, draft_letter: letter }, null, 2) }];
+  const { text, usage } = await callClaude(env, { system, content, maxTokens: 2500 });
+  return { result: extractJson(text), usage };
+}
+
+// ---------- Agent 5 helper: read an operator/council reply (image or text) ----------
+export async function readReply(env, { images = [], text = "" }) {
+  const system = `You read a reply a UK driver received about a parking appeal. Output ONLY JSON:
+{"outcome": "cancelled"|"rejected"|"reduced"|"other", "summary": "one sentence", "reply_text": "the key text of the reply, transcribed",
+ "popla_or_ias_code": string|null, "next_deadline": "YYYY-MM-DD"|null}`;
+  const content = images.map((img) => ({ type: "image", source: { type: "base64", media_type: img.mediaType || "image/jpeg", data: img.data } }));
+  content.push({ type: "text", text: text ? `Reply text pasted by customer:\n${text}` : "See image(s)." });
+  const { text: out, usage } = await callClaude(env, { system, content, maxTokens: 1500 });
+  return { result: extractJson(out), usage };
+}
+
+// ---------- CEO agent: daily digest ----------
+export async function ceoDigest(env, { stats }) {
+  const system = `You are the CEO agent of TicketRebel, an AI-run UK parking appeal business with one human founder who only
+approves things. Write today's digest for the founder: max 180 words, plain text. Start with a one-line verdict.
+Then key numbers, anything broken or risky, and at most 3 decisions you need from the founder, each answerable yes/no.
+Never invent numbers: use only the stats given.`;
+  const { text, usage } = await callClaude(env, { system, content: [{ type: "text", text: JSON.stringify(stats, null, 2) }], maxTokens: 800 });
+  return { result: text.trim(), usage };
+}

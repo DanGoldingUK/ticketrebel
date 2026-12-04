@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Your case – TicketRebel</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="logo" href="/">Ticket<span>Rebel</span></a></div></header>
+<main class="wrap">
+  <div class="card" id="box"><p><span class="spinner"></span>Loading your case…</p></div>
+  <div class="card hidden" id="replyCard">
+    <h2>Got a reply?</h2>
+    <p>Upload a photo of it, or paste the text. We'll read it and write your next-stage appeal (usually within a couple of minutes).</p>
+    <label for="replyPhotos">Photo(s) of the reply</label>
+    <input id="replyPhotos" type="file" accept="image/*" multiple>
+    <label for="replyText">Or paste the text</label>
+    <textarea id="replyText" maxlength="8000"></textarea>
+    <p><button id="replyBtn">Write my next appeal</button></p>
+    <p id="replyError" class="error hidden"></p>
+  </div>
+  <p class="muted">Bookmark this page: it's your private link to this case. We delete case details 90 days after you start.</p>
+</main>
+<footer><div class="wrap"><div class="counter" id="counter">Run by AI</div>
+<p>TicketRebel provides appeal-writing help, not legal advice. Not affiliated with any parking operator, council, POPLA, IAS or tribunal. Questions? Email support@ticketrebel.co.uk and include your case link.</p></div></footer>
+<script src="/app.js"></script>
+<script>
+const q = new URLSearchParams(location.search);
+const id = q.get("id"), t = q.get("t");
+let sessionId = q.get("session_id");
+let polls = 0;
+
+function letterBlock(title, letter, meta) {
+  return `<h2>${esc(title)}</h2>
+  ${meta?.send_to ? `<p><b>Where to send it:</b> ${esc(meta.send_to)}</p>` : ""}
+  ${meta?.deadline_note ? `<p><b>Deadline:</b> ${esc(meta.deadline_note)}</p>` : ""}
+  ${meta?.checklist?.length ? `<p><b>Attach:</b></p><ul>${meta.checklist.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+  <p class="muted">Fill in the [bracketed] parts before sending. You send it yourself.</p>
+  <div class="letter">${esc(letter)}</div>
+  <p><button class="alt copy">Copy letter</button></p>`;
+}
+
+async function load() {
+  let c;
+  try {
+    c = await api(`/api/case?id=${encodeURIComponent(id)}&t=${encodeURIComponent(t)}${sessionId ? `&session_id=${encodeURIComponent(sessionId)}` : ""}`);
+  } catch (e) { document.getElementById("box").innerHTML = `<p class="error">${esc(e.message)}</p>`; return; }
+  sessionId = null;
+  const box = document.getElementById("box");
+  const working = ["paid", "writing", "writing2"].includes(c.status);
+  if (c.status === "checked") {
+    box.innerHTML = `<h2>Not paid yet</h2><p>${esc(c.analysis?.summary || "")}</p><p><a class="btn" href="/#check">Start again</a></p>`;
+  } else if (working) {
+    box.innerHTML = `<h2><span class="spinner"></span>Writing your appeal…</h2><p>Our Writer AI is drafting it and our Critic AI is checking every claim. This usually takes 1 to 2 minutes. We'll email it to you too.</p>`;
+  } else if (c.status === "won") {
+    box.innerHTML = `<h2>🎉 Cancelled!</h2><p>${esc(c.reply?.summary || "They've cancelled your charge.")}</p><p>Nice work. If you'd like to tell people TicketRebel helped, we'd love that. Only if it's true!</p>`;
+  } else {
+    let html = letterBlock("Your appeal letter", c.letter, c.letter_meta);
+    if (c.stage2) html += `<hr>${letterBlock("Your next-stage appeal", c.stage2, c.stage2_meta)}`;
+    if (c.reply) html = `<p><b>Their reply:</b> ${esc(c.reply.summary)}</p>` + html;
+    box.innerHTML = html;
+    box.querySelectorAll(".copy").forEach((b, i) => b.addEventListener("click", () => {
+      navigator.clipboard.writeText(i === 0 ? c.letter : c.stage2); b.textContent = "Copied ✓";
+    }));
+    document.getElementById("replyCard").classList.toggle("hidden", c.tier !== "full");
+  }
+  if (working && polls++ < 60) setTimeout(load, 5000);
+}
+load();
+
+document.getElementById("replyBtn").addEventListener("click", async () => {
+  const err = document.getElementById("replyError"); err.classList.add("hidden");
+  const btn = document.getElementById("replyBtn"); btn.disabled = true;
+  try {
+    const files = [...document.getElementById("replyPhotos").files].slice(0, 3);
+    const images = await Promise.all(files.map((f) => compressImage(f)));
+    await api("/api/reply", { id, token: t, images, text: document.getElementById("replyText").value });
+    document.getElementById("replyCard").classList.add("hidden");
+    polls = 0; load();
+  } catch (e) { err.textContent = e.message; err.classList.remove("hidden"); }
+  btn.disabled = false;
+});
+</script>
+</body>
+</html>
