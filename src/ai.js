@@ -21,7 +21,7 @@ async function callClaude(env, { system, content, maxTokens = 2000 }) {
 
 // Structured output: we offer a "submit" tool and ask the model to use it, so the answer usually
 // arrives as already-parsed JSON. If it answers in text instead, we parse that. One retry on failure.
-export async function callClaudeJson(env, { system, content, maxTokens = 2000 }) {
+export async function callClaudeJson(env, { system, content, maxTokens = 2000, schema = null, required = [] }) {
   let last;
   for (let attempt = 0; attempt < 2; attempt++) {
     const msgContent = attempt === 0 ? content
@@ -32,16 +32,34 @@ export async function callClaudeJson(env, { system, content, maxTokens = 2000 })
         max_tokens: maxTokens * (attempt + 1),
         system: system + "\n\nSubmit your answer by calling the submit tool, with the JSON object described above as its input.",
         messages: [{ role: "user", content: msgContent }],
-        tools: [{ name: "submit", description: "Submit the final answer as a JSON object.", input_schema: { type: "object", additionalProperties: true } }],
+        tools: [{ name: "submit", description: "Submit the final answer as a JSON object.", input_schema: schema || { type: "object", additionalProperties: true } }],
       });
     } catch (e) { last = e; if (/Claude API 4(01|03|04)/.test(e.message)) throw e; continue; }
     const call = (data.content || []).find((b) => b.type === "tool_use" && b.name === "submit");
-    if (call && call.input && Object.keys(call.input).length) return { result: call.input, usage: data.usage || {} };
-    const text = (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
-    try { return { result: extractJson(text), usage: data.usage || {} }; }
-    catch { last = new Error(`No usable answer from model (stop_reason=${data.stop_reason}): ${text.slice(0, 120)}`); }
+    let result = null;
+    if (call && call.input && Object.keys(call.input).length) result = unwrap(call.input);
+    else {
+      const text = (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+      try { result = unwrap(extractJson(text)); } catch { last = new Error(`No usable answer from model (stop_reason=${data.stop_reason}): ${text.slice(0, 120)}`); }
+    }
+    if (result) {
+      const missing = required.filter((k) => !(k in result));
+      if (!missing.length) return { result, usage: data.usage || {} };
+      last = new Error(`Answer missing ${missing.join(", ")}; got keys: ${Object.keys(result).join(", ").slice(0, 120)}`);
+    }
   }
   throw last;
+}
+
+// Models sometimes wrap the object, e.g. {"answer": {...}} or {"input": "{...}"}. Unwrap one level.
+function unwrap(obj) {
+  const keys = Object.keys(obj);
+  if (keys.length === 1) {
+    const v = obj[keys[0]];
+    if (v && typeof v === "object" && !Array.isArray(v)) return v;
+    if (typeof v === "string" && v.trim().startsWith("{")) { try { return JSON.parse(v); } catch { /* keep */ } }
+  }
+  return obj;
 }
 
 export function extractJson(text) {
@@ -86,7 +104,7 @@ discount may be cheaper (pay_instead=true). Scotland/Northern Ireland: say we gi
     content.push({ type: "image", source: { type: "base64", media_type: img.mediaType || "image/jpeg", data: img.data } });
   }
   content.push({ type: "text", text: `Customer answers (as provided, unverified):\n${JSON.stringify(answers, null, 2)}` });
-  return callClaudeJson(env, { system, content, maxTokens: 3000 });
+  return callClaudeJson(env, { system, content, maxTokens: 3000, required: ["overall", "summary", "ticket"] });
 }
 
 // ---------- Agent 3: Writer ----------
@@ -105,7 +123,7 @@ for private charges, write as "the registered keeper" and do not identify the dr
 want to; be firm, polite and under 450 words; end by requesting cancellation (and, for private charges, that if
 rejected they provide the POPLA/IAS code).`;
   const content = [{ type: "text", text: JSON.stringify({ ticket, analysis, customer_answers: answers, operator_reply: reply }, null, 2) }];
-  return callClaudeJson(env, { system, content, maxTokens: 3000 });
+  return callClaudeJson(env, { system, content, maxTokens: 3000, required: ["letter"] });
 }
 
 // ---------- Agent 4: Critic ----------
@@ -118,7 +136,7 @@ contradict the rules above or are stated with false certainty; claims of being a
 council systems; threats or rudeness; anything over 450 words.
 Output ONLY JSON: {"ok": true|false, "issues": ["..."], "revised_letter": "a corrected full letter if ok is false, else null"}`;
   const content = [{ type: "text", text: JSON.stringify({ ticket, analysis, customer_answers: answers, draft_letter: letter }, null, 2) }];
-  return callClaudeJson(env, { system, content, maxTokens: 3000 });
+  return callClaudeJson(env, { system, content, maxTokens: 3000, required: ["ok"] });
 }
 
 // ---------- Agent 5 helper: read an operator/council reply (image or text) ----------
@@ -128,7 +146,7 @@ export async function readReply(env, { images = [], text = "" }) {
  "popla_or_ias_code": string|null, "next_deadline": "YYYY-MM-DD"|null}`;
   const content = images.map((img) => ({ type: "image", source: { type: "base64", media_type: img.mediaType || "image/jpeg", data: img.data } }));
   content.push({ type: "text", text: text ? `Reply text pasted by customer:\n${text}` : "See image(s)." });
-  return callClaudeJson(env, { system, content, maxTokens: 1500 });
+  return callClaudeJson(env, { system, content, maxTokens: 1500, required: ["outcome", "summary"] });
 }
 
 // ---------- CEO agent: daily digest ----------

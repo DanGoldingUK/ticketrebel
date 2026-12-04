@@ -215,7 +215,11 @@ within 24 hours. Never reveal other customers' data. If the email is spam, a sal
 Output ONLY JSON: {"reply": string|null, "category": "question"|"refund_request"|"complaint"|"case_help"|"spam"|"other", "needs_founder": true|false, "note_for_founder": "one line"}`;
   let out;
   try {
-    out = (await callClaudeJson(env, { system, maxTokens: 1200,
+    out = (await callClaudeJson(env, { system, maxTokens: 1200, required: ["category", "reply"],
+      schema: { type: "object", required: ["reply", "category", "needs_founder", "note_for_founder"], properties: {
+        reply: { type: ["string", "null"], description: "The email reply to send, or null for spam/abuse" },
+        category: { type: "string", enum: ["question", "refund_request", "complaint", "case_help", "spam", "other"] },
+        needs_founder: { type: "boolean" }, note_for_founder: { type: "string" } } },
       content: [{ type: "text", text: `Case info (if any): ${JSON.stringify(caseInfo)}\n\nRaw email from ${from}, subject "${subject}":\n${raw}` }] })).result;
   } catch (e) { await s.log("system", "support", "error_support", c?.id, e.message); return; }
   await s.log("ai", "support", `email_${out.category}`, c?.id, out.note_for_founder);
