@@ -19,21 +19,27 @@ async function callClaude(env, { system, content, maxTokens = 2000 }) {
   return { text, usage: data.usage || {} };
 }
 
-// Structured output: the model must answer by calling a "submit" tool, so the API hands us
-// already-parsed JSON. No hand parsing, no broken quotes. Retries once if the call is cut off.
+// Structured output: we offer a "submit" tool and ask the model to use it, so the answer usually
+// arrives as already-parsed JSON. If it answers in text instead, we parse that. One retry on failure.
 export async function callClaudeJson(env, { system, content, maxTokens = 2000 }) {
   let last;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const data = await post(env, {
-      max_tokens: maxTokens * (attempt + 1),
-      system: system + "\n\nSubmit your answer by calling the submit tool with the JSON object described above as its input.",
-      messages: [{ role: "user", content }],
-      tools: [{ name: "submit", description: "Submit the final answer as a JSON object.", input_schema: { type: "object", additionalProperties: true } }],
-      tool_choice: { type: "tool", name: "submit" },
-    });
+    const msgContent = attempt === 0 ? content
+      : [...content, { type: "text", text: "IMPORTANT: call the submit tool with ONE valid JSON object. Keep strings short and escape any quote marks." }];
+    let data;
+    try {
+      data = await post(env, {
+        max_tokens: maxTokens * (attempt + 1),
+        system: system + "\n\nSubmit your answer by calling the submit tool, with the JSON object described above as its input.",
+        messages: [{ role: "user", content: msgContent }],
+        tools: [{ name: "submit", description: "Submit the final answer as a JSON object.", input_schema: { type: "object", additionalProperties: true } }],
+      });
+    } catch (e) { last = e; if (/Claude API 4(01|03|04)/.test(e.message)) throw e; continue; }
     const call = (data.content || []).find((b) => b.type === "tool_use" && b.name === "submit");
-    if (call && call.input && Object.keys(call.input).length && data.stop_reason !== "max_tokens") return { result: call.input, usage: data.usage || {} };
-    last = new Error(`No usable answer from model (stop_reason=${data.stop_reason})`);
+    if (call && call.input && Object.keys(call.input).length) return { result: call.input, usage: data.usage || {} };
+    const text = (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+    try { return { result: extractJson(text), usage: data.usage || {} }; }
+    catch { last = new Error(`No usable answer from model (stop_reason=${data.stop_reason}): ${text.slice(0, 120)}`); }
   }
   throw last;
 }

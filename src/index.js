@@ -247,7 +247,7 @@ async function handleApi(req, env, ctx) {
       return json({ ok: true });
     }
     if (path === "/api/admin/run-daily" && req.method === "POST") {
-      ctx.waitUntil(daily(env));
+      ctx.waitUntil(sweep(env).then(() => daily(env)));
       return json({ ok: true });
     }
   }
