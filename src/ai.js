@@ -24,7 +24,20 @@ async function callClaude(env, { system, content, maxTokens = 2000 }) {
   }
   const data = await res.json();
   const text = (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
-  return { text, usage: data.usage || {} };
+  return { text, usage: data.usage || {}, stop: data.stop_reason };
+}
+
+// Call Claude and parse JSON; if the output is cut off or malformed, retry once with a firmer instruction.
+async function callClaudeJson(env, opts) {
+  let last;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const content = attempt === 0 ? opts.content
+      : [...opts.content, { type: "text", text: "IMPORTANT: reply with ONE valid JSON object only, no other text, and keep every string short." }];
+    const { text, usage, stop } = await callClaude(env, { ...opts, content, maxTokens: (opts.maxTokens || 2000) * (attempt + 1) });
+    try { return { result: extractJson(text), usage }; }
+    catch (e) { last = new Error(`Bad JSON from model (stop_reason=${stop}): ${text.slice(0, 120)}`); }
+  }
+  throw last;
 }
 
 export function extractJson(text) {
@@ -69,8 +82,7 @@ discount may be cheaper (pay_instead=true). Scotland/Northern Ireland: say we gi
     content.push({ type: "image", source: { type: "base64", media_type: img.mediaType || "image/jpeg", data: img.data } });
   }
   content.push({ type: "text", text: `Customer answers (as provided, unverified):\n${JSON.stringify(answers, null, 2)}` });
-  const { text, usage } = await callClaude(env, { system, content, maxTokens: 2500 });
-  return { result: extractJson(text), usage };
+  return callClaudeJson(env, { system, content, maxTokens: 3000 });
 }
 
 // ---------- Agent 3: Writer ----------
@@ -89,8 +101,7 @@ for private charges, write as "the registered keeper" and do not identify the dr
 want to; be firm, polite and under 450 words; end by requesting cancellation (and, for private charges, that if
 rejected they provide the POPLA/IAS code).`;
   const content = [{ type: "text", text: JSON.stringify({ ticket, analysis, customer_answers: answers, operator_reply: reply }, null, 2) }];
-  const { text, usage } = await callClaude(env, { system, content, maxTokens: 2500 });
-  return { result: extractJson(text), usage };
+  return callClaudeJson(env, { system, content, maxTokens: 3000 });
 }
 
 // ---------- Agent 4: Critic ----------
@@ -103,8 +114,7 @@ contradict the rules above or are stated with false certainty; claims of being a
 council systems; threats or rudeness; anything over 450 words.
 Output ONLY JSON: {"ok": true|false, "issues": ["..."], "revised_letter": "a corrected full letter if ok is false, else null"}`;
   const content = [{ type: "text", text: JSON.stringify({ ticket, analysis, customer_answers: answers, draft_letter: letter }, null, 2) }];
-  const { text, usage } = await callClaude(env, { system, content, maxTokens: 2500 });
-  return { result: extractJson(text), usage };
+  return callClaudeJson(env, { system, content, maxTokens: 3000 });
 }
 
 // ---------- Agent 5 helper: read an operator/council reply (image or text) ----------
@@ -114,8 +124,7 @@ export async function readReply(env, { images = [], text = "" }) {
  "popla_or_ias_code": string|null, "next_deadline": "YYYY-MM-DD"|null}`;
   const content = images.map((img) => ({ type: "image", source: { type: "base64", media_type: img.mediaType || "image/jpeg", data: img.data } }));
   content.push({ type: "text", text: text ? `Reply text pasted by customer:\n${text}` : "See image(s)." });
-  const { text: out, usage } = await callClaude(env, { system, content, maxTokens: 1500 });
-  return { result: extractJson(out), usage };
+  return callClaudeJson(env, { system, content, maxTokens: 1500 });
 }
 
 // ---------- CEO agent: daily digest ----------
