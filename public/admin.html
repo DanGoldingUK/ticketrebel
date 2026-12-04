@@ -61,7 +61,12 @@ document.getElementById("logBtn").onclick = async () => {
   const v = document.getElementById("humanAction").value.trim(); if (!v) return;
   await call("/api/admin/human", { action: v }); document.getElementById("humanAction").value = ""; show();
 };
-document.getElementById("dailyBtn").onclick = async () => { await call("/api/admin/run-daily", {}); setTimeout(show, 4000); };
+document.getElementById("dailyBtn").onclick = async (e) => {
+  const b = e.target; b.disabled = true; b.textContent = "Running… (about a minute)";
+  try { await call("/api/admin/run-daily", {}); } catch (err) { alert("Couldn't start: " + err.message + ". Try logging in again."); b.disabled = false; b.textContent = "Run all agents now (retries stuck letters)"; return; }
+  setTimeout(() => show().catch(() => {}), 20000);
+  setTimeout(() => { show().catch(() => {}); b.disabled = false; b.textContent = "Done: run again"; }, 75000);
+};
 if (token) show().catch(() => {});
 </script>
 </body>

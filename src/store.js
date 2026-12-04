@@ -99,7 +99,9 @@ export class Store extends DurableObject {
 
   stuck() {
     // paid cases whose letter generation crashed (stuck for 15+ minutes)
-    return this.sql.exec("SELECT id, status FROM cases WHERE status IN ('writing','writing2','paid') AND updated < ?", Date.now() - 15 * 60 * 1000).toArray();
+    // 'paid' = payment confirmed but no letter yet (e.g. after a failed attempt): retry straight away.
+    // 'writing'/'writing2' = generation started: only treat as stuck after 15 minutes, so we never run it twice.
+    return this.sql.exec("SELECT id, status FROM cases WHERE status = 'paid' OR (status IN ('writing','writing2') AND updated < ?)", Date.now() - 15 * 60 * 1000).toArray();
   }
 
   purge() {
