@@ -55,6 +55,8 @@ async function load() {
     box.innerHTML = `<h2>Not paid yet</h2><p>${esc(c.analysis?.summary || "")}</p><p><a class="btn" href="/#check">Start again</a></p>`;
   } else if (working) {
     box.innerHTML = `<h2><span class="spinner"></span>Writing your appeal…</h2><p>Our Writer AI is drafting it and our Critic AI is checking every claim. This usually takes 1 to 2 minutes. We'll email it to you too.</p>`;
+  } else if (c.status === "failed") {
+    box.innerHTML = `<h2>Sorry, we couldn't write this one</h2><p>Our AI hit a problem with your case three times, so we've stopped and flagged it to our founder. You'll hear from us within 24 hours with your letter or a full refund. You don't need to do anything.</p>`;
   } else if (c.status === "won") {
     box.innerHTML = `<h2>🎉 Cancelled!</h2><p>${esc(c.reply?.summary || "They've cancelled your charge.")}</p><p>Nice work. If you'd like to tell people TicketRebel helped, we'd love that. Only if it's true!</p>`;
   } else {

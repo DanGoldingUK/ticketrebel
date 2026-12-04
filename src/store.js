@@ -1,6 +1,7 @@
 // One Durable Object with SQLite holds all cases and the action log.
 // No database to provision: Cloudflare creates it on first deploy.
 import { DurableObject } from "cloudflare:workers";
+import { fulfil, writeStage2 } from "./workflow.js";
 
 const RETENTION_DAYS = 90;
 
@@ -24,6 +25,8 @@ export class Store extends DurableObject {
         case_id TEXT, detail TEXT
       );
       CREATE TABLE IF NOT EXISTS limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS jobs (kind TEXT NOT NULL, case_id TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+        run_after INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (kind, case_id));
     `);
   }
 
@@ -34,6 +37,36 @@ export class Store extends DurableObject {
     if (count >= max) return false;
     this.sql.exec("INSERT INTO limits (key, count) VALUES (?, 1) ON CONFLICT(key) DO UPDATE SET count = count + 1", key);
     return true;
+  }
+
+  // ---- background jobs (run by the alarm, up to 15 minutes each) ----
+  async enqueue(kind, caseId) {
+    this.sql.exec("INSERT OR IGNORE INTO jobs (kind, case_id) VALUES (?, ?)", kind, caseId);
+    const existing = await this.ctx.storage.getAlarm();
+    if (existing === null || existing > Date.now() + 1000) await this.ctx.storage.setAlarm(Date.now() + 200);
+  }
+
+  async alarm() {
+    const MAX_ATTEMPTS = 3;
+    const jobs = this.sql.exec("SELECT kind, case_id, attempts FROM jobs WHERE run_after <= ? ORDER BY rowid LIMIT 10", Date.now()).toArray();
+    for (const job of jobs) {
+      try {
+        if (job.kind === "fulfil") await fulfil(this.env, this, job.case_id);
+        else if (job.kind === "stage2") await writeStage2(this.env, this, job.case_id);
+        this.sql.exec("DELETE FROM jobs WHERE kind = ? AND case_id = ?", job.kind, job.case_id);
+      } catch (e) {
+        const attempts = job.attempts + 1;
+        if (attempts >= MAX_ATTEMPTS) {
+          this.sql.exec("DELETE FROM jobs WHERE kind = ? AND case_id = ?", job.kind, job.case_id);
+          this.updateCase(job.case_id, { status: job.kind === "fulfil" ? "failed" : "letter_ready" });
+          this.log("system", "jobs", "flag_for_founder", job.case_id, `${job.kind} failed ${attempts} times: ${e.message}. Customer may need a refund.`);
+        } else {
+          this.sql.exec("UPDATE jobs SET attempts = ?, run_after = ? WHERE kind = ? AND case_id = ?", attempts, Date.now() + attempts * 60000, job.kind, job.case_id);
+        }
+      }
+    }
+    const next = this.sql.exec("SELECT MIN(run_after) AS t FROM jobs").toArray()[0]?.t;
+    if (next !== null && next !== undefined) await this.ctx.storage.setAlarm(Math.max(next, Date.now() + 200));
   }
 
   // ---- action log ----
@@ -100,8 +133,8 @@ export class Store extends DurableObject {
   stuck() {
     // paid cases whose letter generation crashed (stuck for 15+ minutes)
     // 'paid' = payment confirmed but no letter yet (e.g. after a failed attempt): retry straight away.
-    // 'writing'/'writing2' = generation started: only treat as stuck after 15 minutes, so we never run it twice.
-    return this.sql.exec("SELECT id, status FROM cases WHERE status = 'paid' OR (status IN ('writing','writing2') AND updated < ?)", Date.now() - 15 * 60 * 1000).toArray();
+    // 'writing'/'writing2' = generation started: only treat as stuck after 5 minutes (a job normally takes 1 to 2).
+    return this.sql.exec("SELECT id, status FROM cases WHERE status = 'paid' OR (status IN ('writing','writing2') AND updated < ?)", Date.now() - 5 * 60 * 1000).toArray();
   }
 
   purge() {

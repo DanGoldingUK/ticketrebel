@@ -1,5 +1,5 @@
 // TicketRebel: an AI-run UK parking appeal service on Cloudflare Workers.
-import { analyseTicket, writeLetter, critiqueLetter, readReply, ceoDigest, callClaudeJson } from "./ai.js";
+import { analyseTicket, readReply, ceoDigest, callClaudeJson } from "./ai.js";
 import { createCheckout, getSession, recentPaidSessions, tierPrice } from "./stripe.js";
 import { sendEmail } from "./email.js";
 import { RULES } from "./rules.js";
@@ -57,94 +57,6 @@ async function markPaid(env, caseId, session) {
   });
   await s.log("system", "stripe", "payment_confirmed", caseId, `${session.metadata?.tier} £${(session.amount_total / 100).toFixed(2)}`);
   return true;
-}
-
-async function fulfil(env, caseId) {
-  const s = store(env);
-  if (!(await s.claim(caseId, "paid", "writing"))) return;
-  try {
-    const c = await s.getCase(caseId);
-    const draft = await writeLetter(env, { ticket: c.ticket, analysis: c.analysis, answers: c.answers, stage: 1 });
-    await s.log("ai", "writer", "drafted_letter", caseId);
-    const review = await critiqueLetter(env, { letter: draft.result.letter, ticket: c.ticket, analysis: c.analysis, answers: c.answers });
-    let letter = draft.result.letter;
-    if (!review.result.ok && review.result.revised_letter) {
-      letter = review.result.revised_letter;
-      await s.log("ai", "critic", "revised_letter", caseId, (review.result.issues || []).join("; "));
-    } else {
-      await s.log("ai", "critic", "approved_letter", caseId);
-    }
-    await s.updateCase(caseId, { letter, letter_meta: draft.result, critic: review.result, status: "letter_ready" });
-    if (c.email) {
-      await sendEmail(env, {
-        to: c.email,
-        subject: "Your TicketRebel appeal letter is ready",
-        replyTo: env.SUPPORT_EMAIL,
-        text: customerEmail(env, c, letter, draft.result),
-      });
-      await s.log("ai", "case_manager", "emailed_letter", caseId);
-    }
-  } catch (e) {
-    await s.updateCase(caseId, { status: "paid" }); // the cron job will retry
-    await s.log("system", "fulfil", "error_fulfil", caseId, e.message);
-  }
-}
-
-function customerEmail(env, c, letter, meta) {
-  const link = `${env.SITE_URL}/case.html?id=${c.id}&t=${c.token}`;
-  return `Hi,
-
-Your appeal letter is below. Our AI wrote it from the details you gave us, and a second AI checked it for anything we can't back up.
-
-WHERE TO SEND IT
-${meta.send_to || "See your case page."}
-
-EVIDENCE TO ATTACH
-${(meta.checklist || []).map((x) => "- " + x).join("\n") || "- None needed beyond the letter."}
-
-DEADLINE
-${meta.deadline_note || "Check the date on your notice and send it as soon as you can."}
-
-Fill in the [bracketed] parts, then send it yourself. ${c.tier === "full" ? "When you get a reply, upload it on your case page and we'll write the next stage for you:" : "Your case page:"}
-${link}
-
-----------------------------------------
-${letter}
-----------------------------------------
-
-TicketRebel provides appeal-writing help, not legal advice. We're not connected to any parking company or council.`;
-}
-
-async function stage2(env, caseId, { images, text }) {
-  const s = store(env);
-  try {
-    const c = await s.getCase(caseId);
-    const reply = await readReply(env, { images, text });
-    await s.log("ai", "case_manager", "read_reply", caseId, reply.result.outcome);
-    await s.updateCase(caseId, { reply: reply.result, deadline: reply.result.next_deadline || c.deadline, reminded: 0 });
-    if (reply.result.outcome === "cancelled") {
-      await s.updateCase(caseId, { status: "won" });
-      await s.log("ai", "case_manager", "case_won", caseId);
-      return;
-    }
-    const draft = await writeLetter(env, { ticket: c.ticket, analysis: c.analysis, answers: c.answers, stage: 2, reply: reply.result });
-    await s.log("ai", "writer", "drafted_stage2", caseId);
-    const review = await critiqueLetter(env, { letter: draft.result.letter, ticket: c.ticket, analysis: c.analysis, answers: c.answers });
-    let letter = draft.result.letter;
-    if (!review.result.ok && review.result.revised_letter) {
-      letter = review.result.revised_letter;
-      await s.log("ai", "critic", "revised_letter", caseId, (review.result.issues || []).join("; "));
-    } else await s.log("ai", "critic", "approved_letter", caseId);
-    await s.updateCase(caseId, { stage2: letter, stage2_meta: draft.result, status: "stage2_ready" });
-    if (c.email) {
-      await sendEmail(env, { to: c.email, subject: "Your next-stage appeal is ready", replyTo: env.SUPPORT_EMAIL,
-        text: customerEmail(env, { ...c, tier: "letter" }, letter, draft.result) });
-      await s.log("ai", "case_manager", "emailed_stage2", caseId);
-    }
-  } catch (e) {
-    await s.updateCase(caseId, { status: "letter_ready" });
-    await s.log("system", "stage2", "error_stage2", caseId, e.message);
-  }
 }
 
 // ---------------- HTTP API ----------------
@@ -205,11 +117,11 @@ async function handleApi(req, env, ctx) {
     if (sessionId && c.status === "checked") {
       const session = await getSession(env, sessionId);
       if (session.payment_status === "paid" && session.metadata?.case_id === c.id) {
-        if (await markPaid(env, c.id, session)) ctx.waitUntil(fulfil(env, c.id));
+        if (await markPaid(env, c.id, session)) await s.enqueue("fulfil", c.id);
       }
     }
     // A paid case with no letter yet (e.g. an earlier attempt failed): start writing when the customer looks.
-    if (c.status === "paid") ctx.waitUntil(fulfil(env, c.id));
+    if (c.status === "paid") await s.enqueue("fulfil", c.id);
     return json(publicCase(await s.getCase(c.id)));
   }
 
@@ -223,8 +135,23 @@ async function handleApi(req, env, ctx) {
     if (images.length && !validImages(images)) return bad("Please upload up to 3 photos under 1.5 MB each.");
     const text = String(body.text || "").slice(0, 8000);
     if (!images.length && !text.trim()) return bad("Paste the reply or upload a photo of it.");
-    if (!(await s.claim(c.id, c.status, "writing2"))) return bad("Already working on it.");
-    ctx.waitUntil(stage2(env, c.id, { images, text }));
+    const prev = c.status;
+    if (!(await s.claim(c.id, prev, "writing2"))) return bad("Already working on it.");
+    try {
+      const reply = (await readReply(env, { images, text })).result;
+      await s.log("ai", "case_manager", "read_reply", c.id, reply.outcome);
+      await s.updateCase(c.id, { reply, deadline: reply.next_deadline || c.deadline, reminded: 0 });
+      if (reply.outcome === "cancelled") {
+        await s.updateCase(c.id, { status: "won" });
+        await s.log("ai", "case_manager", "case_won", c.id);
+      } else {
+        await s.enqueue("stage2", c.id);
+      }
+    } catch (e) {
+      await s.updateCase(c.id, { status: prev });
+      await s.log("system", "case_manager", "error_read_reply", c.id, e.message);
+      return bad("We couldn't read that reply just now. Please try again in a minute.", 502);
+    }
     return json({ ok: true });
   }
 
@@ -307,14 +234,14 @@ async function sweep(env) {
   try {
     const sessions = await recentPaidSessions(env, Math.floor(Date.now() / 1000) - 2 * 86400);
     for (const session of sessions) {
-      if (await markPaid(env, session.metadata.case_id, session)) await fulfil(env, session.metadata.case_id);
+      if (await markPaid(env, session.metadata.case_id, session)) await s.enqueue("fulfil", session.metadata.case_id);
     }
   } catch (e) { await s.log("system", "cfo", "error_sweep", null, e.message); }
-  // Retry anything stuck.
+  // Anything paid but not written, or stuck mid-way for 15+ minutes.
   for (const row of await s.stuck()) {
     if (row.status === "writing") await s.updateCase(row.id, { status: "paid" });
-    if (row.status === "writing2") { await s.updateCase(row.id, { status: "letter_ready" }); continue; }
-    await fulfil(env, row.id);
+    if (row.status === "writing2") { await s.enqueue("stage2", row.id); continue; }
+    await s.enqueue("fulfil", row.id);
   }
 }
 
