@@ -23,6 +23,7 @@
       <input id="humanAction" type="text" placeholder="e.g. Approved refund for case abc123">
       <p><button id="logBtn">Log it</button> <button class="alt" id="dailyBtn">Run all agents now (retries stuck letters)</button></p>
     </div>
+    <div class="card"><h2>Video script drafts</h2><p class="muted">Written daily by the Marketing agent. Nothing is posted automatically.</p><div id="scripts"></div></div>
     <div class="card"><h2>Recent actions</h2><table class="log"><thead><tr><th>When</th><th>Who</th><th>Agent</th><th>Action</th><th>Case</th><th>Detail</th></tr></thead><tbody id="log"></tbody></table></div>
   </div>
 </main>
@@ -50,6 +51,10 @@ async function show() {
     ["Errors", a.errors, `${h.errors} in last 24h`],
   ];
   document.getElementById("kpis").innerHTML = k.map(([t, v, s]) => `<div class="stat"><small>${esc(t)}</small><b>${esc(String(v))}</b><small>${esc(s)}</small></div>`).join("");
+  const content = (await call("/api/admin/content")).content;
+  document.getElementById("scripts").innerHTML = content.map((c) => `<details><summary><b>${esc(c.title || "")}</b> <span class="muted">${new Date(c.created).toLocaleDateString("en-GB")}</span></summary>
+    <p><b>Hook:</b> ${esc(c.body.hook || "")}</p><p style="white-space:pre-wrap">${esc(c.body.script || "")}</p>
+    <p class="muted">On screen: ${esc((c.body.on_screen_text || []).join(" / "))}<br>Caption: ${esc(c.body.caption || "")} ${esc((c.body.hashtags || []).join(" "))}</p></details>`).join("") || "<p class=muted>None yet: the first drafts arrive with tomorrow's 8am digest.</p>";
   document.getElementById("log").innerHTML = d.recent.map((r) => `<tr><td>${new Date(r.ts).toLocaleString("en-GB")}</td><td>${esc(r.actor)}</td><td>${esc(r.agent)}</td><td>${esc(r.action)}</td><td>${esc(r.case_id || "")}</td><td>${esc(r.detail || "")}</td></tr>`).join("");
 }
 document.getElementById("go").onclick = async () => {
@@ -64,8 +69,8 @@ document.getElementById("logBtn").onclick = async () => {
 document.getElementById("dailyBtn").onclick = async (e) => {
   const b = e.target; b.disabled = true; b.textContent = "Running… (about a minute)";
   try { await call("/api/admin/run-daily", {}); } catch (err) { alert("Couldn't start: " + err.message + ". Try logging in again."); b.disabled = false; b.textContent = "Run all agents now (retries stuck letters)"; return; }
-  setTimeout(() => show().catch(() => {}), 20000);
-  setTimeout(() => { show().catch(() => {}); b.disabled = false; b.textContent = "Done: run again"; }, 75000);
+  await show().catch(() => {});
+  b.disabled = false; b.textContent = "Done: run again";
 };
 if (token) show().catch(() => {});
 </script>

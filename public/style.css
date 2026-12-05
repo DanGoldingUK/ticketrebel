@@ -54,3 +54,12 @@ table.log { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.log td, table.log th { border-bottom: 1px solid var(--line); padding: 6px; text-align: left; vertical-align: top; }
 .faq dt { font-weight: 700; margin-top: 14px; }
 .faq dd { margin: 4px 0 0; }
+article.guide { max-width: 760px; }
+article.guide h1 { font-size: clamp(30px, 5vw, 44px); line-height: 1.08; letter-spacing: -1px; margin: 36px 0 12px; font-weight: 900; }
+article.guide h2 { font-size: 23px; margin-top: 32px; }
+article.guide .facts { background: #fff; border: 2px solid var(--ink); border-radius: var(--radius); padding: 16px 20px; box-shadow: 4px 4px 0 var(--ink); }
+article.guide .facts dt { font-weight: 800; } article.guide .facts dd { margin: 0 0 8px; }
+article.guide .cta { background: var(--yellow); border: 2px solid var(--ink); border-radius: var(--radius); padding: 18px 20px; margin: 28px 0; }
+article.guide .sources { font-size: 14px; color: var(--muted); }
+.guide-list a { display: block; padding: 14px 0; border-bottom: 1px solid var(--line); text-decoration: none; font-weight: 700; }
+.guide-list a span { display: block; font-weight: 400; color: var(--muted); font-size: 15px; }

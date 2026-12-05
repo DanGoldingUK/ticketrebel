@@ -25,6 +25,8 @@ export class Store extends DurableObject {
         case_id TEXT, detail TEXT
       );
       CREATE TABLE IF NOT EXISTS limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS content (id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL,
+        kind TEXT NOT NULL, title TEXT, body TEXT, status TEXT NOT NULL DEFAULT 'draft');
       CREATE TABLE IF NOT EXISTS jobs (kind TEXT NOT NULL, case_id TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
         run_after INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (kind, case_id));
     `);
@@ -161,6 +163,15 @@ export class Store extends DurableObject {
       actions_by_actor: Object.fromEntries(actors.map((r) => [r.actor, r.n])),
       actions_by_agent: Object.fromEntries(agents.map((r) => [r.agent, r.n])),
     };
+  }
+
+  saveContent(kind, title, body) {
+    this.sql.exec("INSERT INTO content (created, kind, title, body) VALUES (?, ?, ?, ?)", Date.now(), kind, title, JSON.stringify(body));
+  }
+
+  listContent(limit = 20) {
+    return this.sql.exec("SELECT id, created, kind, title, body, status FROM content ORDER BY id DESC LIMIT ?", limit).toArray()
+      .map((r) => ({ ...r, body: JSON.parse(r.body) }));
   }
 
   recentActions(limit = 100) {

@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /api/
+Disallow: /admin.html
+Disallow: /case.html
+Sitemap: https://ticketrebel.co.uk/sitemap.xml

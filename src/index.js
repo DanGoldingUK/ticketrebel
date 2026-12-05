@@ -1,9 +1,12 @@
 // TicketRebel: an AI-run UK parking appeal service on Cloudflare Workers.
-import { analyseTicket, readReply, ceoDigest, callClaudeJson } from "./ai.js";
+import { analyseTicket, readReply, ceoDigest, callClaudeJson, marketingScripts } from "./ai.js";
 import { createCheckout, getSession, recentPaidSessions, tierPrice } from "./stripe.js";
 import { sendEmail } from "./email.js";
 import { RULES } from "./rules.js";
 export { Store } from "./store.js";
+
+const GUIDE_PAGES = ["/guides/uk-cpm", "/guides/parkingeye", "/guides/euro-car-parks", "/guides/horizon-parking",
+  "/guides/apcoa", "/guides/smart-parking", "/guides/council-pcn", "/guides/new-private-parking-code"];
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const bad = (msg, status = 400) => json({ error: msg }, status);
@@ -168,6 +171,7 @@ async function handleApi(req, env, ctx) {
     if (path === "/api/admin/stats") {
       return json({ all_time: await s.stats(0), last_24h: await s.stats(Date.now() - 86400000), recent: await s.recentActions(150) });
     }
+    if (path === "/api/admin/content") return json({ content: await s.listContent(20) });
     if (path === "/api/admin/human" && req.method === "POST") {
       const body = await req.json().catch(() => ({}));
       const what = String(body.action || "").slice(0, 200);
@@ -176,7 +180,9 @@ async function handleApi(req, env, ctx) {
       return json({ ok: true });
     }
     if (path === "/api/admin/run-daily" && req.method === "POST") {
-      ctx.waitUntil(sweep(env).then(() => daily(env)));
+      // Run in the request itself (not waitUntil, which is cut off ~30s after responding). Takes about a minute.
+      await sweep(env);
+      await daily(env);
       return json({ ok: true });
     }
   }
@@ -265,14 +271,23 @@ async function daily(env) {
   const purged = await s.purge();
   if (purged) await s.log("system", "privacy", "purged_old_cases", null, String(purged));
 
+  // Marketing agent: two short-video script drafts a day, for the founder to approve.
+  let scripts = [];
+  try {
+    const recentTitles = (await s.listContent(20)).map((c) => c.title);
+    scripts = (await marketingScripts(env, { recentTitles, guides: GUIDE_PAGES })).result.scripts || [];
+    for (const sc of scripts) await s.saveContent("video_script", sc.title, sc);
+    await s.log("ai", "marketing", "drafted_video_scripts", null, scripts.map((x) => x.title).join(" | "));
+  } catch (e) { await s.log("system", "marketing", "error_marketing", null, e.message); }
+
   // CEO digest to the founder.
   if (env.ADMIN_EMAIL) {
     try {
-      const stats = { last_24h: await s.stats(Date.now() - 86400000), all_time: await s.stats(0),
+      const stats = { video_scripts_drafted_today: scripts.map((x) => x.title), last_24h: await s.stats(Date.now() - 86400000), all_time: await s.stats(0),
         flags: (await s.recentActions(200)).filter((a) => a.action === "flag_for_founder" && a.ts > Date.now() - 86400000).map((a) => a.detail) };
       const digest = await ceoDigest(env, { stats });
       await sendEmail(env, { to: env.ADMIN_EMAIL, subject: `TicketRebel daily digest ${today()}`,
-        text: `${digest.result}\n\n---\nRaw numbers (last 24h): ${JSON.stringify(stats.last_24h)}\nDashboard: ${env.SITE_URL}/admin.html` });
+        text: `${digest.result}\n\n---\nTODAY'S VIDEO SCRIPT DRAFTS (from the Marketing agent; nothing is posted automatically, and they're also on the dashboard)\n\n${scripts.map((sc, i) => `${i + 1}. ${sc.title}\nHook: ${sc.hook}\n\n${sc.script}\n\nOn screen: ${(sc.on_screen_text || []).join(" / ")}\nCaption: ${sc.caption} ${(sc.hashtags || []).join(" ")}\nFacts used: ${(sc.facts_used || []).join("; ")}`).join("\n\n-----\n\n") || "(none today)"}\n\n---\nRaw numbers (last 24h): ${JSON.stringify(stats.last_24h)}\nDashboard: ${env.SITE_URL}/admin.html` });
       await s.log("ai", "ceo", "sent_digest");
     } catch (e) { await s.log("system", "ceo", "error_digest", null, e.message); }
   }

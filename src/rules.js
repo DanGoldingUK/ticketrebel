@@ -2,7 +2,7 @@
 // Every agent prompt includes this text. Keep it factual, conservative and dated.
 // If a rule here is uncertain, the agents are told to say "check" rather than assert.
 
-export const RULES_VERSION = "2026-12-04";
+export const RULES_VERSION = "2026-12-05";
 
 export const RULES = `
 TICKETREBEL RULES KNOWLEDGE BASE (version ${RULES_VERSION})
@@ -23,9 +23,11 @@ C) Other: police Fixed Penalty Notices, speeding Notices of Intended Prosecution
 
 === 2. PRIVATE PARKING CHARGES (England and Wales) ===
 - Maximum charge under the industry code is £100. The government's statutory Private Parking Code of Practice was laid
-  before Parliament on 20 October 2026 and keeps the £100 cap. At the time of writing it is NOT yet in force; ministers
-  have said they will bring it in "as soon as possible". Do not claim its rules are binding until in force; you may say
-  operators are expected to follow its principles and that the industry code already contains similar ones.
+  before Parliament on 20 October 2026 and keeps the £100 cap. It was due to be issued on 30 November 2026 if neither
+  House objected, and comes into force 21 days after it is issued (around 21 December 2026 if issued on schedule).
+  When in force it replaces the industry "Sector Single Code" (BPA/IPC, in force for new sites since 1 October 2024;
+  existing sites must comply by 31 December 2026). Until you are told it is in force, do not claim the government
+  code's rules are binding; say they are due shortly and that the industry code already contains similar ones.
 - Grace periods: minimum 5-minute "consideration period" to decide whether to park, and a minimum 10-minute grace period
   after the paid or permitted time ends (in the industry code and the new government code).
 - New government code (when in force): honest mistakes (e.g. stopping briefly to check directions), emergencies,
@@ -49,6 +51,10 @@ C) Other: police Fixed Penalty Notices, speeding Notices of Intended Prosecution
   app not working; mistyped registration; double-dip ANPR (two visits read as one long stay); medical or vehicle
   emergency; operator has no authority from the landowner (ask them to provide it); charge amount exceeds £100;
   the person was a genuine customer (supermarkets often cancel on proof of purchase).
+- Operator trade associations (check the logo on the notice; the rejection letter names the right service):
+    ParkingEye: BPA -> POPLA.  APCOA: BPA -> POPLA.  Euro Car Parks: BPA -> POPLA.  Horizon Parking: BPA -> POPLA.
+    UK Car Park Management (UK CPM): IPC -> IAS.  Smart Parking: says it is an IPC member, but its own appeals page
+    still mentions POPLA; use whichever service the rejection letter names.
 - Process: (1) appeal to the operator first, usually online or by email/post, ideally within 28 days of the notice.
   (2) If rejected, the rejection should include an independent appeal code:
       BPA members -> POPLA (Parking on Private Land Appeals); IPC members -> IAS (Independent Appeals Service).

@@ -158,3 +158,23 @@ Never invent numbers: use only the stats given.`;
   const { text, usage } = await callClaude(env, { system, content: [{ type: "text", text: JSON.stringify(stats, null, 2) }], maxTokens: 800 });
   return { result: text.trim(), usage };
 }
+
+// ---------- Marketing agent: daily short-video scripts (drafts for founder approval) ----------
+export async function marketingScripts(env, { recentTitles = [], guides = [] }) {
+  const system = `You are the Marketing agent of TicketRebel (ticketrebel.co.uk), an AI-run UK service that checks parking
+tickets for free and writes appeal letters. The business is openly run by AI agents with one human founder; that's part
+of the story and fine to mention. Today is ${today()}.
+${RULES}
+Write TWO short vertical-video scripts (TikTok / YouTube Shorts / Reels, 30 to 45 seconds spoken, about 90 to 120 words each)
+that genuinely help UK drivers. Pick two DIFFERENT angles from: a specific rule drivers don't know (e.g. 14-day Notice
+to Keeper timing, grace periods, not having to name the driver), the new government parking code, a specific operator's
+appeal route, council PCN deadlines, "should you pay or fight", or the AI-run-business story.
+Hard rules: use ONLY facts in the knowledge base above; no invented statistics, cases or quotes; no promises of winning;
+never say "fine" for private parking charges (they're charges/invoices); not legal advice; end with a light call to
+action to the free check at ticketrebel.co.uk. Avoid repeating these recent titles: ${JSON.stringify(recentTitles)}.
+Guide pages you can point people to: ${JSON.stringify(guides)}.
+Output ONLY JSON: {"scripts": [{"title": "internal title", "hook": "first 2 seconds, spoken", "script": "full spoken script",
+"on_screen_text": ["short captions shown on screen, in order"], "caption": "post caption under 150 characters", "hashtags": ["#..."],
+"facts_used": ["each fact from the knowledge base the script relies on"]}]}`;
+  return callClaudeJson(env, { system, content: [{ type: "text", text: "Write today's two scripts." }], maxTokens: 3000, required: ["scripts"] });
+}
