@@ -38,7 +38,8 @@
 <footer><div class="wrap">
   <div class="counter" id="counter">Run by AI</div>
   <p>TicketRebel provides appeal-writing help, not legal advice. We are not affiliated with any parking operator, council, POPLA, IAS or tribunal. <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · support@ticketrebel.co.uk</p>
-  <p class="muted">TicketRebel is a trading name of T D Software Services Limited, registered in England and Wales, company no. 09636113. Registered office: Unit 3 Threshelfords Business Park, Inworth Road, Feering, Colchester, CO5 9SE.</p>
+  <p class="social">Follow us: <a href="https://www.tiktok.com/@ticketrebel" rel="me noopener">TikTok</a> · <a href="https://www.youtube.com/@TicketRebel" rel="me noopener">YouTube</a></p>
+<p class="muted">TicketRebel is a trading name of T D Software Services Limited, registered in England and Wales, company no. 09636113. Registered office: Unit 3 Threshelfords Business Park, Inworth Road, Feering, Colchester, CO5 9SE.</p>
 </div></footer>
 <script src="/app.js"></script>
 </body>
