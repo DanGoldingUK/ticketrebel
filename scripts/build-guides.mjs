@@ -38,7 +38,7 @@ mkdirSync("public/guides", { recursive: true });
 for (const g of GUIDES) {
   const sources = `<div class="sources"><h2>Sources</h2><ul>${g.sources.map(([t, u]) => `<li><a href="${u}" rel="nofollow">${esc(t)}</a></li>`).join("")}</ul>
 <p>This guide is general information, not legal advice. It was written by TicketRebel's AI from the sources above and checked against our rules knowledge base. Spotted something out of date? Email support@ticketrebel.co.uk.</p></div>`;
-  writeFileSync(`public/guides/${g.slug}`, page({ title: g.title, description: g.description, path: `/guides/${g.slug}`,
+  writeFileSync(`public/guides/${g.slug}.html`, page({ title: g.title, description: g.description, path: `/guides/${g.slug}`,
     body: `<article class="guide">${g.body}${sources}</article>` }));
 }
 
