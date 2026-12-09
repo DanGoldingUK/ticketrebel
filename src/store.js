@@ -30,6 +30,7 @@ export class Store extends DurableObject {
       CREATE TABLE IF NOT EXISTS jobs (kind TEXT NOT NULL, case_id TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
         run_after INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (kind, case_id));
     `);
+    try { this.sql.exec("ALTER TABLE content ADD COLUMN note TEXT"); } catch { /* already there */ }
   }
 
   // ---- rate limits (protects API spend) ----
@@ -169,8 +170,23 @@ export class Store extends DurableObject {
     this.sql.exec("INSERT INTO content (created, kind, title, body) VALUES (?, ?, ?, ?)", Date.now(), kind, title, JSON.stringify(body));
   }
 
+  getContent(id) {
+    const r = this.sql.exec("SELECT id, created, kind, title, body, status, note FROM content WHERE id = ?", id).toArray()[0];
+    return r ? { ...r, body: JSON.parse(r.body) } : null;
+  }
+
+  setContentStatus(id, status, note = null) {
+    this.sql.exec("UPDATE content SET status = ?, note = ? WHERE id = ?", status, note, id);
+  }
+
+  // Scripts waiting for the video pipeline: drafted in the last 20 hours and not yet rendered.
+  videoQueue() {
+    return this.sql.exec("SELECT id, created, kind, title, body, status FROM content WHERE kind = 'video_script' AND status = 'draft' AND created > ? ORDER BY id", Date.now() - 20 * 3600000).toArray()
+      .map((r) => ({ ...r, body: JSON.parse(r.body) }));
+  }
+
   listContent(limit = 20) {
-    return this.sql.exec("SELECT id, created, kind, title, body, status FROM content ORDER BY id DESC LIMIT ?", limit).toArray()
+    return this.sql.exec("SELECT id, created, kind, title, body, status, note FROM content ORDER BY id DESC LIMIT ?", limit).toArray()
       .map((r) => ({ ...r, body: JSON.parse(r.body) }));
   }
 

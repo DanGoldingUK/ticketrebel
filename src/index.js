@@ -1,7 +1,7 @@
 // TicketRebel: an AI-run UK parking appeal service on Cloudflare Workers.
 import { analyseTicket, readReply, ceoDigest, callClaudeJson, marketingScripts } from "./ai.js";
 import { createCheckout, getSession, recentPaidSessions, tierPrice } from "./stripe.js";
-import { sendEmail } from "./email.js";
+import { sendEmail, sendEmailWithAttachment } from "./email.js";
 import { RULES } from "./rules.js";
 export { Store } from "./store.js";
 
@@ -172,6 +172,56 @@ async function handleApi(req, env, ctx) {
       return json({ all_time: await s.stats(0), last_24h: await s.stats(Date.now() - 86400000), recent: await s.recentActions(150) });
     }
     if (path === "/api/admin/content") return json({ content: await s.listContent(20) });
+    // ---- video pipeline (called by the GitHub Actions renderer) ----
+    if (path === "/api/admin/video-queue") return json({ items: await s.videoQueue() });
+    if (path === "/api/admin/video-done" && req.method === "POST") {
+      const form = await req.formData();
+      const id = Number(form.get("id")), status = String(form.get("status") || ""), note = String(form.get("note") || "").slice(0, 500);
+      const item = await s.getContent(id);
+      if (!item) return bad("Unknown script", 404);
+      if (status !== "rendered") {
+        await s.setContentStatus(id, "failed", note);
+        await s.log("system", "video", "error_video", null, `#${id} ${item.title}: ${note}`);
+        return json({ ok: true });
+      }
+      const file = form.get("video");
+      if (!file || typeof file === "string") return bad("No video attached");
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (bytes.length > 25_000_000) return bad("Video too large to email", 413);
+      const b = item.body || {};
+      const text = `Your video is attached and ready to upload.
+
+YOUTUBE TITLE
+${b.youtube_title || item.title}
+
+CAPTION (TikTok + YouTube description)
+${b.caption || ""}
+${(b.hashtags || []).join(" ")}
+
+UPLOAD CHECKLIST
+- TikTok: tiktok.com/upload, paste the caption, More options > switch on "AI-generated content", Post.
+- YouTube: upload as a Short, paste the title and caption, Made for kids: No, Altered content: Yes.
+- Space them out: don't post this straight after another video.
+
+Facts this script relies on:
+${(b.facts_used || []).map((f) => "- " + f).join("\n") || "- (none listed)"}
+
+Spoken script:
+${b.script || ""}
+
+Made automatically by TicketRebel's Marketing agent (script), ElevenLabs (voice) and the video renderer.`;
+      try {
+        await sendEmailWithAttachment(env, { to: env.ADMIN_EMAIL, subject: `Video ready: ${b.youtube_title || item.title}`, text,
+          filename: file.name || "ticketrebel-video.mp4", bytes, contentType: "video/mp4" });
+      } catch (e) {
+        await s.setContentStatus(id, "failed", `email: ${e.message}`.slice(0, 500));
+        await s.log("system", "video", "error_video_email", null, e.message);
+        return bad("Couldn't email the video", 502);
+      }
+      await s.setContentStatus(id, "emailed", note);
+      await s.log("ai", "video", "rendered_and_emailed_video", null, `${item.title} (${note})`);
+      return json({ ok: true });
+    }
     if (path === "/api/admin/human" && req.method === "POST") {
       const body = await req.json().catch(() => ({}));
       const what = String(body.action || "").slice(0, 200);
@@ -287,7 +337,7 @@ async function daily(env) {
         flags: (await s.recentActions(200)).filter((a) => a.action === "flag_for_founder" && a.ts > Date.now() - 86400000).map((a) => a.detail) };
       const digest = await ceoDigest(env, { stats });
       await sendEmail(env, { to: env.ADMIN_EMAIL, subject: `TicketRebel daily digest ${today()}`,
-        text: `${digest.result}\n\n---\nTODAY'S VIDEO SCRIPT DRAFTS (from the Marketing agent; nothing is posted automatically, and they're also on the dashboard)\n\n${scripts.map((sc, i) => `${i + 1}. ${sc.title}\nYouTube title: ${sc.youtube_title || "(none)"}\nHook: ${sc.hook}\n\n${sc.script}\n\nOn screen: ${(sc.on_screen_text || []).join(" / ")}\nCaption: ${sc.caption} ${(sc.hashtags || []).join(" ")}\nFacts used: ${(sc.facts_used || []).join("; ")}`).join("\n\n-----\n\n") || "(none today)"}\n\n---\nRaw numbers (last 24h): ${JSON.stringify(stats.last_24h)}\nDashboard: ${env.SITE_URL}/admin.html` });
+        text: `${digest.result}\n\n---\nTODAY'S VIDEO SCRIPTS (finished videos follow in separate emails at about 8:40, ready to upload)\n\n${scripts.map((sc, i) => `${i + 1}. ${sc.title}\nYouTube title: ${sc.youtube_title || "(none)"}\nHook: ${sc.hook}\n\n${sc.script}\n\nOn screen: ${(sc.on_screen_text || []).join(" / ")}\nCaption: ${sc.caption} ${(sc.hashtags || []).join(" ")}\nFacts used: ${(sc.facts_used || []).join("; ")}`).join("\n\n-----\n\n") || "(none today)"}\n\n---\nRaw numbers (last 24h): ${JSON.stringify(stats.last_24h)}\nDashboard: ${env.SITE_URL}/admin.html` });
       await s.log("ai", "ceo", "sent_digest");
     } catch (e) { await s.log("system", "ceo", "error_digest", null, e.message); }
   }

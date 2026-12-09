@@ -173,8 +173,20 @@ Hard rules: use ONLY facts in the knowledge base above; no invented statistics, 
 never say "fine" for private parking charges (they're charges/invoices); not legal advice; end with a light call to
 action to the free check at ticketrebel.co.uk. Avoid repeating these recent titles: ${JSON.stringify(recentTitles)}.
 Guide pages you can point people to: ${JSON.stringify(guides)}.
+The "script" is exactly what the voiceover reads, so it MUST start with the hook sentence, use plain spoken English, and
+say the web address as "ticketrebel.co.uk". Number sentences from 0 (a sentence ends with . ? or !).
+"scenes" plans the visuals: 4 to 6 scenes, each starting at a sentence number ("start_sentence", first one 0, increasing).
+Scene types (keep every text short; it must fit on a phone screen):
+ {"type":"title","big":["2-3 SHORT LINES","IN CAPS"],"stamp":"optional short red stamp","start_sentence":0}
+ {"type":"card","head":"ONE WORD","color":"red|blue|green|ink","title":"short title","rows":[{"label":"Who","value":"max 28 chars"}] (max 3 rows)}
+ {"type":"compare","heading":"SHORT","left":{"head":"COUNCIL","color":"blue","items":["max 4 short items"]},"right":{"head":"PRIVATE","color":"red","items":[...]},"highlight":"left|right|null"}
+ {"type":"checklist","heading":"SHORT HEADING","items":["max 4 short items"]}
+ {"type":"flow","heading":"SHORT","rows":[{"from":"PRIVATE","to":"POPLA / IAS","note":"short","color":"red"}] (max 2 rows)}
+ {"type":"number","heading":"SHORT","number":"28","unit":"DAYS","note":"short"}
+ {"type":"cta"} (always last, at the sentence that mentions ticketrebel.co.uk)
+Example times, plates or numbers in visuals must be marked as examples or come from the knowledge base.
 Output ONLY JSON: {"scripts": [{"title": "internal title", "hook": "first 2 seconds, spoken", "script": "full spoken script",
 "on_screen_text": ["short captions shown on screen, in order"], "youtube_title": "searchable YouTube title under 90 characters, using words people search for (e.g. 'parking charge', 'UK', the operator's name) and a hint of the hook", "caption": "post caption under 150 characters", "hashtags": ["#..."],
-"facts_used": ["each fact from the knowledge base the script relies on"]}]}`;
-  return callClaudeJson(env, { system, content: [{ type: "text", text: "Write today's two scripts." }], maxTokens: 3000, required: ["scripts"] });
+"facts_used": ["each fact from the knowledge base the script relies on"], "scenes": [ ...as above... ]}]}`;
+  return callClaudeJson(env, { system, content: [{ type: "text", text: "Write today's two scripts." }], maxTokens: 5000, required: ["scripts"] });
 }
