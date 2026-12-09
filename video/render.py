@@ -8,7 +8,7 @@
 Env: SITE_URL, ADMIN_TOKEN, ELEVENLABS_API_KEY, ELEVENLABS_VOICE_ID,
      optional ELEVENLABS_MODEL, ELEVENLABS_BASE_URL, ONLY_ID, DRY_RUN.
 """
-import base64, json, os, re, subprocess, sys, tempfile, traceback, urllib.request, uuid
+import base64, json, os, re, subprocess, sys, tempfile, traceback, urllib.error, urllib.parse, urllib.request, uuid
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -27,8 +27,13 @@ def F(path, size):
 SITE = os.environ.get("SITE_URL", "https://ticketrebel.co.uk").rstrip("/")
 def http(method, url, headers=None, body=None, timeout=180):
     req = urllib.request.Request(url, data=body, method=method, headers=headers or {})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "replace")[:400]
+        host = urllib.parse.urlparse(url).netloc
+        raise RuntimeError(f"HTTP {e.code} from {host}: {detail}") from None
 
 def admin_headers(extra=None):
     h = {"authorization": f"Bearer {os.environ['ADMIN_TOKEN']}", "user-agent": "ticketrebel-video/1"}

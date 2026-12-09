@@ -181,8 +181,11 @@ export class Store extends DurableObject {
 
   // Scripts waiting for the video pipeline: drafted in the last 20 hours and not yet rendered.
   videoQueue() {
-    return this.sql.exec("SELECT id, created, kind, title, body, status FROM content WHERE kind = 'video_script' AND status = 'draft' AND created > ? ORDER BY id", Date.now() - 20 * 3600000).toArray()
+    // Failed ones are retried (manual re-runs). Scripts without a scene plan (older format) are skipped.
+    const rows = this.sql.exec("SELECT id, created, kind, title, body, status FROM content WHERE kind = 'video_script' AND status IN ('draft','failed') AND created > ? ORDER BY id", Date.now() - 20 * 3600000).toArray()
       .map((r) => ({ ...r, body: JSON.parse(r.body) }));
+    for (const r of rows) if (!Array.isArray(r.body.scenes) || !r.body.scenes.length) this.setContentStatus(r.id, "skipped", "older script format (no scene plan)");
+    return rows.filter((r) => Array.isArray(r.body.scenes) && r.body.scenes.length);
   }
 
   listContent(limit = 20) {
