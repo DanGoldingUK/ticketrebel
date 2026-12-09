@@ -174,7 +174,7 @@ never say "fine" for private parking charges (they're charges/invoices); not leg
 action to the free check at ticketrebel.co.uk. Avoid repeating these recent titles: ${JSON.stringify(recentTitles)}.
 Guide pages you can point people to: ${JSON.stringify(guides)}.
 Output ONLY JSON: {"scripts": [{"title": "internal title", "hook": "first 2 seconds, spoken", "script": "full spoken script",
-"on_screen_text": ["short captions shown on screen, in order"], "caption": "post caption under 150 characters", "hashtags": ["#..."],
+"on_screen_text": ["short captions shown on screen, in order"], "youtube_title": "searchable YouTube title under 90 characters, using words people search for (e.g. 'parking charge', 'UK', the operator's name) and a hint of the hook", "caption": "post caption under 150 characters", "hashtags": ["#..."],
 "facts_used": ["each fact from the knowledge base the script relies on"]}]}`;
   return callClaudeJson(env, { system, content: [{ type: "text", text: "Write today's two scripts." }], maxTokens: 3000, required: ["scripts"] });
 }

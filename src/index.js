@@ -287,7 +287,7 @@ async function daily(env) {
         flags: (await s.recentActions(200)).filter((a) => a.action === "flag_for_founder" && a.ts > Date.now() - 86400000).map((a) => a.detail) };
       const digest = await ceoDigest(env, { stats });
       await sendEmail(env, { to: env.ADMIN_EMAIL, subject: `TicketRebel daily digest ${today()}`,
-        text: `${digest.result}\n\n---\nTODAY'S VIDEO SCRIPT DRAFTS (from the Marketing agent; nothing is posted automatically, and they're also on the dashboard)\n\n${scripts.map((sc, i) => `${i + 1}. ${sc.title}\nHook: ${sc.hook}\n\n${sc.script}\n\nOn screen: ${(sc.on_screen_text || []).join(" / ")}\nCaption: ${sc.caption} ${(sc.hashtags || []).join(" ")}\nFacts used: ${(sc.facts_used || []).join("; ")}`).join("\n\n-----\n\n") || "(none today)"}\n\n---\nRaw numbers (last 24h): ${JSON.stringify(stats.last_24h)}\nDashboard: ${env.SITE_URL}/admin.html` });
+        text: `${digest.result}\n\n---\nTODAY'S VIDEO SCRIPT DRAFTS (from the Marketing agent; nothing is posted automatically, and they're also on the dashboard)\n\n${scripts.map((sc, i) => `${i + 1}. ${sc.title}\nYouTube title: ${sc.youtube_title || "(none)"}\nHook: ${sc.hook}\n\n${sc.script}\n\nOn screen: ${(sc.on_screen_text || []).join(" / ")}\nCaption: ${sc.caption} ${(sc.hashtags || []).join(" ")}\nFacts used: ${(sc.facts_used || []).join("; ")}`).join("\n\n-----\n\n") || "(none today)"}\n\n---\nRaw numbers (last 24h): ${JSON.stringify(stats.last_24h)}\nDashboard: ${env.SITE_URL}/admin.html` });
       await s.log("ai", "ceo", "sent_digest");
     } catch (e) { await s.log("system", "ceo", "error_digest", null, e.message); }
   }
