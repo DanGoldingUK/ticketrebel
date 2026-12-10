@@ -193,6 +193,16 @@ export class Store extends DurableObject {
       .map((r) => ({ ...r, body: JSON.parse(r.body) }));
   }
 
+  recentErrors(sinceMs, limit = 15) {
+    return this.sql.exec("SELECT ts, agent, action, case_id, detail FROM actions WHERE ts >= ? AND action LIKE 'error%' ORDER BY id DESC LIMIT ?", sinceMs, limit).toArray()
+      .map((r) => ({ at: new Date(r.ts).toISOString().slice(0, 16).replace("T", " "), agent: r.agent, action: r.action, case: r.case_id, detail: (r.detail || "").slice(0, 160) }));
+  }
+
+  contentSince(sinceMs) {
+    return this.sql.exec("SELECT id, created, title, status, note FROM content WHERE kind = 'video_script' AND created >= ? ORDER BY id", sinceMs).toArray()
+      .map((r) => ({ id: r.id, drafted: new Date(r.created).toISOString().slice(0, 16).replace("T", " "), title: r.title, status: r.status, note: r.note }));
+  }
+
   recentActions(limit = 100) {
     return this.sql.exec("SELECT ts, actor, agent, action, case_id, detail FROM actions ORDER BY id DESC LIMIT ?", limit).toArray();
   }

@@ -13,8 +13,8 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Store"] }],
   "triggers": {
-    // every 30 min: confirm missed payments and retry stuck letters; 08:00 UTC: reminders, privacy purge, CEO digest
-    "crons": ["*/30 * * * *", "0 8 * * *"]
+    // every 30 min: confirm missed payments and retry stuck letters; 08:00 UTC: reminders, privacy purge, CEO digest; 10:00 UTC: video watchdog
+    "crons": ["*/30 * * * *", "0 8 * * *", "0 10 * * *"]
   },
   "routes": [
     { "pattern": "ticketrebel.co.uk", "custom_domain": true },

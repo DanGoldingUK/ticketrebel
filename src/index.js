@@ -333,7 +333,10 @@ async function daily(env) {
   // CEO digest to the founder.
   if (env.ADMIN_EMAIL) {
     try {
-      const stats = { video_scripts_drafted_today: scripts.map((x) => x.title), last_24h: await s.stats(Date.now() - 86400000), all_time: await s.stats(0),
+      const stats = { video_scripts_drafted_today: scripts.map((x) => x.title),
+        video_pipeline_last_48h: await s.contentSince(Date.now() - 48 * 3600000),
+        errors_last_24h_detail: await s.recentErrors(Date.now() - 86400000),
+        last_24h: await s.stats(Date.now() - 86400000), all_time: await s.stats(0),
         flags: (await s.recentActions(200)).filter((a) => a.action === "flag_for_founder" && a.ts > Date.now() - 86400000).map((a) => a.detail) };
       const digest = await ceoDigest(env, { stats });
       await sendEmail(env, { to: env.ADMIN_EMAIL, subject: `TicketRebel daily digest ${today()}`,
@@ -341,6 +344,22 @@ async function daily(env) {
       await s.log("ai", "ceo", "sent_digest");
     } catch (e) { await s.log("system", "ceo", "error_digest", null, e.message); }
   }
+}
+
+// 10:00 UTC: if today's scripts haven't become videos, tell the founder why, instead of silence.
+async function videoWatchdog(env) {
+  const s = store(env);
+  const today = await s.contentSince(Date.now() - 4 * 3600000);
+  const stuck = today.filter((c) => c.status !== "emailed" && c.status !== "skipped");
+  if (!today.length) {
+    await s.log("system", "video", "error_watchdog", null, "No video scripts were drafted this morning");
+  } else if (!stuck.length) {
+    await s.log("system", "video", "watchdog_ok", null, `${today.length} video(s) emailed`); return;
+  }
+  const lines = today.length ? stuck.map((c) => `- ${c.title}: ${c.status === "draft" ? "never picked up (the GitHub run didn't happen or didn't reach it)" : `failed: ${c.note || "no reason recorded"}`}`).join("\n") : "- The Marketing agent drafted no scripts this morning.";
+  await s.log("system", "video", "error_watchdog", null, `${stuck.length || 0} video(s) missing`);
+  if (env.ADMIN_EMAIL) await sendEmail(env, { to: env.ADMIN_EMAIL, subject: "Today's videos didn't arrive",
+    text: `Today's videos haven't been delivered by 10:00.\n\n${lines}\n\nTo retry: GitHub > ticketrebel > Actions > Daily videos > Run workflow.\nIf it fails again, send Claude the error from the dashboard or the GitHub log.\n\nDashboard: ${env.SITE_URL}/admin.html` });
 }
 
 export default {
@@ -358,6 +377,7 @@ export default {
   },
   async scheduled(event, env, ctx) {
     if (event.cron === "0 8 * * *") ctx.waitUntil(daily(env));
+    else if (event.cron === "0 10 * * *") ctx.waitUntil(videoWatchdog(env));
     else ctx.waitUntil(sweep(env));
   },
   async email(message, env, ctx) {

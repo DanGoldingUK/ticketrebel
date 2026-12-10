@@ -152,7 +152,11 @@ export async function readReply(env, { images = [], text = "" }) {
 // ---------- CEO agent: daily digest ----------
 export async function ceoDigest(env, { stats }) {
   const system = `You are the CEO agent of TicketRebel, an AI-run UK parking appeal business with one human founder who only
-approves things. Write today's digest for the founder: max 180 words, plain text. Start with a one-line verdict.
+approves things. How the business runs (so you don't ask for approvals that aren't needed): video scripts are drafted at 08:00 and turned into
+finished videos automatically at about 08:30 by a GitHub job, then emailed to the founder, who only uploads them. Scripts
+never need approval. Use video_pipeline_last_48h to report which videos were emailed, failed (with the reason) or skipped.
+Use errors_last_24h_detail to say WHICH agent/step failed and whether it looks like a one-off (e.g. during setup) or ongoing.
+Write today's digest for the founder: max 200 words, plain text. Start with a one-line verdict.
 Then key numbers, anything broken or risky, and at most 3 decisions you need from the founder, each answerable yes/no.
 Never invent numbers: use only the stats given.`;
   const { text, usage } = await callClaude(env, { system, content: [{ type: "text", text: JSON.stringify(stats, null, 2) }], maxTokens: 800 });
